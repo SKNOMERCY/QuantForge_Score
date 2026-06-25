@@ -1,0 +1,103 @@
+{
+  // ============================================================================
+  // PYTHON & PYLANCE CONFIGURATION
+  // ============================================================================
+
+  "python.defaultInterpreterPath": "${workspaceFolder}/ai-service/venv/Scripts/python.exe",
+
+  "python.languageServer": "Pylance",
+  "python.linting.enabled": true,
+
+  // ============================================================================
+  // PYTHON EDITOR SETTINGS
+  // ============================================================================
+
+  "[python]": {
+    "editor.defaultFormatter": "ms-python.python",
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.organizeImports": "explicit"
+    }
+  },
+
+  // ============================================================================
+  // PYLANCE ANALYSIS
+  // ============================================================================
+
+  "python.analysis.typeCheckingMode": "strict",
+
+  "python.analysis.include": [
+    "${workspaceFolder}/ai-service"
+  ],
+
+  "python.analysis.exclude": [
+    "**/node_modules",
+    "**/__pycache__",
+    "**/.*",
+    "**/venv",
+    "**/.venv",
+    "**/env",
+    "**/dist",
+    "**/build",
+    "**/artifacts",
+    "${workspaceFolder}/ai-service/venv"
+  ],
+
+  "python.analysis.extraPaths": [
+    "${workspaceFolder}/ai-service"
+  ],
+
+  // ============================================================================
+  // TESTING & LINTING
+  // ============================================================================
+
+  "python.testing.pytestEnabled": true,
+
+  "python.testing.pytestArgs": [
+    "ai-service/tests"
+  ],
+
+  "python.linting.pylintArgs": [
+    "--rcfile=${workspaceFolder}/ai-service/.pylintrc"
+  ],
+
+  // ============================================================================
+  // EDITOR
+  // ============================================================================
+
+  "editor.rulers": [
+    88,
+    120
+  ],
+
+  "editor.wordWrap": "on",
+  "editor.defaultFormatter": "ms-python.python",
+  "editor.trimAutoWhitespace": true,
+
+  // ============================================================================
+  // SEARCH EXCLUSIONS
+  // ============================================================================
+
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/venv": true,
+    "**/.venv": true,
+    "**/.*": true,
+    "**/__pycache__": true,
+    "**/*.pyc": true
+  },
+
+  // ============================================================================
+  // FILE EXCLUSIONS
+  // ============================================================================
+
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/*.pyc": true,
+    "**/.pytest_cache": true,
+    "**/venv": false,
+    "**/.venv": false
+  },
+
+  "python-envs.defaultEnvManager": "ms-python.python:system"
+}

@@ -1,0 +1,259 @@
+# ============================================================================
+# QuantForge Score - Docker Compose Configuration
+# ============================================================================
+# Production-grade multi-service orchestration
+# Services: PostgreSQL, AI Service (Python/FastAPI), Backend (Node/Express), Frontend (React/Vite)
+# Environment: Development (with easy production setup)
+# ============================================================================
+
+version: "3.9"
+
+services:
+  # ========================================================================
+  # POSTGRES DATABASE
+  # ========================================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: quantforge-postgres
+    labels:
+      - "service=database"
+      - "version=16-alpine"
+    
+    environment:
+      POSTGRES_DB: ${DB_NAME:-quantforge_score}
+      POSTGRES_USER: ${DB_USER:-quantforge}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change-me-in-production}
+      POSTGRES_INITDB_ARGS: "-c shared_preload_libraries=pg_stat_statements"
+    
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-quantforge} -d ${DB_NAME:-quantforge_score} -h localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    
+    restart: unless-stopped
+    
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+        reservations:
+          cpus: "0.5"
+          memory: 256M
+    
+    networks:
+      - quantforge-net
+    
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ========================================================================
+  # AI SERVICE (Python/FastAPI)
+  # ========================================================================
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: quantforge-ai
+    labels:
+      - "service=ai"
+      - "component=model-scoring"
+    
+    environment:
+      ENV: ${ENVIRONMENT:-development}
+      PORT: 8000
+      MODEL_ARTIFACT_PATH: artifacts/xgb_trust_score_model.json
+      SHAP_EXPLAINER_PATH: artifacts/shap_explainer.pkl
+      BACKGROUND_DATA_PATH: artifacts/shap_background_data.csv
+      TRAINING_ROWS: ${TRAINING_ROWS:-10000}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    
+    ports:
+      - "${AI_PORT:-8000}:8000"
+    
+    volumes:
+      - ai_artifacts:/app/artifacts
+      - ./ai-service:/app:cached
+    
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/readiness"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    
+    restart: unless-stopped
+    
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+        reservations:
+          cpus: "1.0"
+          memory: 1G
+    
+    networks:
+      - quantforge-net
+    
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # ========================================================================
+  # BACKEND API (Node.js/Express)
+  # ========================================================================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        NODE_ENV: development
+    container_name: quantforge-backend
+    labels:
+      - "service=api"
+      - "component=rest-api"
+    
+    environment:
+      NODE_ENV: ${ENVIRONMENT:-development}
+      PORT: 4000
+      DATABASE_URL: postgresql://${DB_USER:-quantforge}:${DB_PASSWORD:-change-me-in-production}@postgres:5432/${DB_NAME:-quantforge_score}
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production-minimum-32-chars-required}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      AI_SERVICE_URL: http://ai-service:8000
+      AI_SERVICE_TIMEOUT: 15000
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:5173}
+      ALLOW_AI_FALLBACK: ${ALLOW_AI_FALLBACK:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+    
+    ports:
+      - "${BACKEND_PORT:-4000}:4000"
+    
+    volumes:
+      - ./backend/src:/app/src:cached
+      - node_modules:/app/node_modules
+    
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
+    
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4000/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    
+    restart: unless-stopped
+    
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+        reservations:
+          cpus: "0.5"
+          memory: 256M
+    
+    networks:
+      - quantforge-net
+    
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # ========================================================================
+  # FRONTEND (React/Vite/TypeScript)
+  # ========================================================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:4000/api}
+    container_name: quantforge-frontend
+    labels:
+      - "service=ui"
+      - "component=web-app"
+    
+    environment:
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:4000/api}
+      NODE_ENV: ${ENVIRONMENT:-development}
+    
+    ports:
+      - "${FRONTEND_PORT:-5173}:5173"
+    
+    volumes:
+      - ./frontend/src:/app/src:cached
+      - frontend_node_modules:/app/node_modules
+    
+    depends_on:
+      backend:
+        condition: service_healthy
+    
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5173/"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    
+    restart: unless-stopped
+    
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+        reservations:
+          cpus: "0.25"
+          memory: 128M
+    
+    networks:
+      - quantforge-net
+    
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+# ============================================================================
+# VOLUMES
+# ============================================================================
+volumes:
+  postgres_data:
+    driver: local
+  ai_artifacts:
+    driver: local
+  node_modules:
+  frontend_node_modules:
+
+# ============================================================================
+# NETWORKS
+# ============================================================================
+networks:
+  quantforge-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
